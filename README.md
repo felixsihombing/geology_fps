@@ -1,11 +1,11 @@
-# Structural Geologist FPS (*First-Person Surveyor*)
+# GeologyFPS (*First-Person Surveyor*)
 
 A fun, interactive way to explore structural geology concepts in first-person view.
 
 ## ▶ Play in Your Browser
 
 You can run the game directly in your web browser here:  
-**[Play Structural Geologist FPS](https://felixsihombing.github.io/structural_geologist_fps/)**
+**[Play Structural Geologist FPS](https://felixsihombing.github.io/geology_fps/)**
 
 ## Features
 
