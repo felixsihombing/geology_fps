@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Rebuild the browser version from the Godot project and commit it here.
 #
-#   ./sync_from_godot.sh           export + commit (you push in GitHub Desktop)
+#   ./sync_from_godot.sh           export + commit (you push from VS Code)
 #   ./sync_from_godot.sh --push    export + commit + push to GitHub
 #
 # The Godot project's "Web" preset decides what goes into index.pck,
@@ -14,11 +14,9 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 PUSH=0
 [[ "${1:-}" == "--push" ]] && PUSH=1
 
-# macOS has no working /usr/bin/git without Xcode tools: use GitHub Desktop's.
-if ! git --version >/dev/null 2>&1; then
-  GD="/Applications/GitHub Desktop.app/Contents/Resources/app/git"
-  export PATH="$GD/bin:$GD/libexec/git-core:$PATH" GIT_EXEC_PATH="$GD/libexec/git-core"
-fi
+# Use the micromamba git (same as VS Code's git.path); /usr/bin/git needs Xcode tools.
+# Pushes go over SSH (remote git@github.com:...), like the Anthracite repo.
+export PATH="$HOME/micromamba/bin:$PATH"
 
 cd "$REPO"
 BUILD_FILES=(index.html index.js index.wasm index.pck index.png index.icon.png
@@ -56,5 +54,5 @@ if (( PUSH )); then
   git push origin main
   echo "Pushed. GitHub Pages updates in a minute or two."
 else
-  echo "Not pushed. Push from GitHub Desktop, or rerun with --push."
+  echo "Not pushed. Push from VS Code, or rerun with --push."
 fi
