@@ -44,6 +44,27 @@ for f in "${BUILD_FILES[@]}"; do
   (( size < 100*1024*1024 )) || { echo "$f is over GitHub's 100 MB limit ($size bytes)"; exit 1; }
 done
 
+# Web (Felix 12-16, batch 2): map data as resource packs beside index.html. index.pck holds
+# only the menu, Tutorial, tools, Observe and Stereonet; Game.change_scene downloads
+# data/packs/<map>.pck (or <map>_lossy.pck with WebP textures, Options > Graphics
+# "Web textures: Fast download") and mounts it (scripts/web_data.gd).
+echo "Exporting map packs ..."
+mkdir -p data/packs
+"$GODOT_BIN" --headless --path "$GODOT_PROJECT" --export-pack "Web Pack Karang Sambung" "$REPO/data/packs/karang_sambung.pck" >>"$LOG" 2>&1 \
+  || { tail -20 "$LOG"; echo "Pack export failed (log: $LOG)"; exit 1; }
+# The lossy variant is exported from a temporary copy of the project whose tree / grass
+# textures are set to Lossy (WebP, quality 0.75, mipmaps), so the real project is not touched.
+LOSSY="$(mktemp -d -t gfps_lossy)"
+rsync -a --exclude ".godot" --exclude "*.kmz" --exclude "maps/karang_sambung/outcrops" --exclude "Scaniverse" \
+  --exclude "GeoVis3D_Examples" --exclude "Original Asset (compressed)" --exclude "*.tgz" "$GODOT_PROJECT/" "$LOSSY/"
+for f in "$LOSSY"/assets/cobden/**/*.png.import(N); do
+  perl -pi -e 's/^compress\/mode=\d+/compress\/mode=1/; s/^compress\/lossy_quality=.*/compress\/lossy_quality=0.75/; s/^mipmaps\/generate=false/mipmaps\/generate=true/' "$f"
+done
+"$GODOT_BIN" --headless --path "$LOSSY" --import >>"$LOG" 2>&1 || true
+"$GODOT_BIN" --headless --path "$LOSSY" --export-pack "Web Pack Karang Sambung" "$REPO/data/packs/karang_sambung_lossy.pck" >>"$LOG" 2>&1 \
+  || { tail -20 "$LOG"; echo "Lossy pack export failed (log: $LOG)"; exit 1; }
+rm -rf "$LOSSY"
+
 # Web (Felix 12-16): the photogrammetry KMZs are not in index.pck (the Web preset excludes
 # them). They go next to index.html under data/, same paths as in res://, and the game
 # downloads each one when needed (scripts/web_data.gd). data/manifest.json lists sizes.
@@ -51,10 +72,14 @@ echo "Copying photogrammetry to data/ ..."
 mkdir -p "data/Karang Sambung" "data/maps/karang_sambung/outcrops"
 rsync -a --delete "$GODOT_PROJECT/maps/karang_sambung/outcrops/" "data/maps/karang_sambung/outcrops/" --include="*.kmz" --exclude="*"
 rsync -a "$GODOT_PROJECT/Karang Sambung/T 3.2.kmz" "data/Karang Sambung/T 3.2.kmz"
+# Low-res first (Options > Graphics): copies of the outcrops with textures <= 256 px.
+"$GODOT_BIN" --headless -s "$REPO/tools/make_low_kmz.gd" -- "$GODOT_PROJECT/maps/karang_sambung/outcrops" \
+  "$REPO/data/maps/karang_sambung/outcrops_low" >>"$LOG" 2>&1 || { tail -20 "$LOG"; echo "Low-res outcrops failed"; exit 1; }
 {
   echo "{\"files\": {"
   first=1
-  for f in "data/Karang Sambung/T 3.2.kmz" data/maps/karang_sambung/outcrops/*.kmz; do
+  for f in data/**/*(.N); do
+    [[ "$f" == data/manifest.json ]] && continue
     (( first )) || echo ","
     first=0
     printf "  \"%s\": %s" "${f#data/}" "$(stat -f %z "$f")"
