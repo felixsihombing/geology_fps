@@ -4,8 +4,10 @@
 #   ./sync_from_godot.sh           export + commit (you push from VS Code)
 #   ./sync_from_godot.sh --push    export + commit + push to GitHub
 #
-# The Godot project's "Web" preset decides what goes into index.pck,
-# including the extra data in its include filter ("Karang Sambung/T 3.2.kmz").
+# Photogrammetry KMZs are copied to data/ (downloaded by the game on demand).
+#
+# The Godot project's "Web" preset decides what goes into index.pck (map data in its
+# include filter; the KMZs are in its exclude filter and go to data/ instead).
 set -euo pipefail
 
 GODOT_PROJECT="${GODOT_PROJECT:-$HOME/Godot/GeologyFPS}"
@@ -22,7 +24,7 @@ cd "$REPO"
 BUILD_FILES=(index.html index.js index.wasm index.pck index.png index.icon.png
              index.apple-touch-icon.png index.audio.worklet.js index.audio.position.worklet.js)
 
-if [[ -n "$(git status --porcelain -- . ':!index.*' ':!.DS_Store')" ]]; then
+if [[ -n "$(git status --porcelain -- . ':!index.*' ':!data' ':!.DS_Store')" ]]; then
   echo "The repo has uncommitted changes besides the build files. Commit or discard them first."
   git status --short
   exit 1
@@ -42,7 +44,26 @@ for f in "${BUILD_FILES[@]}"; do
   (( size < 100*1024*1024 )) || { echo "$f is over GitHub's 100 MB limit ($size bytes)"; exit 1; }
 done
 
-git add -- "${BUILD_FILES[@]}"
+# Web (Felix 12-16): the photogrammetry KMZs are not in index.pck (the Web preset excludes
+# them). They go next to index.html under data/, same paths as in res://, and the game
+# downloads each one when needed (scripts/web_data.gd). data/manifest.json lists sizes.
+echo "Copying photogrammetry to data/ ..."
+mkdir -p "data/Karang Sambung" "data/maps/karang_sambung/outcrops"
+rsync -a --delete "$GODOT_PROJECT/maps/karang_sambung/outcrops/" "data/maps/karang_sambung/outcrops/" --include="*.kmz" --exclude="*"
+rsync -a "$GODOT_PROJECT/Karang Sambung/T 3.2.kmz" "data/Karang Sambung/T 3.2.kmz"
+{
+  echo "{\"files\": {"
+  first=1
+  for f in "data/Karang Sambung/T 3.2.kmz" data/maps/karang_sambung/outcrops/*.kmz; do
+    (( first )) || echo ","
+    first=0
+    printf "  \"%s\": %s" "${f#data/}" "$(stat -f %z "$f")"
+  done
+  echo ""
+  echo "}}"
+} > data/manifest.json
+
+git add -- "${BUILD_FILES[@]}" data
 if git diff --cached --quiet; then
   echo "Build is already up to date. Nothing to commit."
 else
