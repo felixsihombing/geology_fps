@@ -29,7 +29,7 @@ if [[ -n "$(git status --porcelain -- . ':!index.*' ':!data' ':!.DS_Store')" ]];
   git status --short
   exit 1
 fi
-git pull --rebase --quiet
+git rev-parse --abbrev-ref "@{u}" >/dev/null 2>&1 && git pull --rebase --quiet   # branches without upstream skip this
 
 echo "Exporting Web build from $GODOT_PROJECT ..."
 LOG="$(mktemp -t godot_web_export)"
@@ -97,7 +97,7 @@ else
 fi
 
 if (( PUSH )); then
-  git push origin main
+  git push origin "$(git branch --show-current)"
   echo "Pushed. GitHub Pages updates in a minute or two."
 else
   echo "Not pushed. Push from VS Code, or rerun with --push."
